@@ -16,6 +16,10 @@ export const metadata: Metadata = {
   title: "FS-ESPACE | Faculté des Sciences de Meknès",
   description:
     "Plateforme communautaire, bibliothèque académique, emplois du temps et clubs pour les étudiants de la Faculté des Sciences de Meknès.",
+  icons: {
+    icon: "/logo.png",
+    apple: "/logo.png",
+  },
 };
 
 export default function RootLayout({
