@@ -354,7 +354,7 @@ export default function Page() {
 
           <div className="mt-12 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-white/60 sm:flex-row sm:items-center sm:justify-between">
             <p>
-              © {new Date().getFullYear()} FS Student Space — Independent student
+              © 2026 FS Student Space — Independent student
               initiative (FSM).
             </p>
             <p className="font-medium text-white/80">
