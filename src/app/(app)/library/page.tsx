@@ -17,6 +17,7 @@ import {
   Settings2,
   Trash2,
   ExternalLink,
+  Eye,
 } from "lucide-react";
 import { createClient } from "@/lib/supabase/client";
 import { Button } from "@/components/ui/button";
@@ -74,6 +75,7 @@ export default function LibraryPage() {
   const [currentUserId, setCurrentUserId] = useState<string | null>(null);
   const [uploadLinkUrl, setUploadLinkUrl] = useState("");
   const [uploadModuleId, setUploadModuleId] = useState("");
+  const [previewResource, setPreviewResource] = useState<{ title: string; url: string } | null>(null);
 
   const loadFilters = useCallback(async () => {
     const supabase = createClient();
@@ -282,6 +284,19 @@ export default function LibraryPage() {
     }
     await supabase.from("resources").delete().eq("id", res.id);
     loadResources();
+  };
+
+  const handlePreviewPdf = async (res: ResourceItem) => {
+    if (!res.file_path) return;
+    const supabase = createClient();
+    const { data, error } = await supabase.storage
+      .from("academic-resources")
+      .createSignedUrl(res.file_path, 3600);
+    if (error || !data?.signedUrl) {
+      setUploadError("Could not load PDF preview.");
+      return;
+    }
+    setPreviewResource({ title: res.title, url: data.signedUrl });
   };
 
   const handleOpenResource = async (res: ResourceItem) => {
@@ -550,6 +565,19 @@ export default function LibraryPage() {
                   <Button variant="ghost" size="icon" aria-label="Bookmark">
                     <Bookmark className="h-4 w-4" />
                   </Button>
+                  {!res.external_url &&
+                    (res.file_type?.toLowerCase().includes("pdf") ||
+                      res.file_path?.toLowerCase().endsWith(".pdf")) && (
+                      <Button
+                        variant="outline"
+                        size="sm"
+                        onClick={() => handlePreviewPdf(res)}
+                        className="gap-1.5"
+                      >
+                        <Eye className="h-3.5 w-3.5" />
+                        <span className="hidden sm:inline">Preview</span>
+                      </Button>
+                    )}
                   <Button
                     variant="outline"
                     size="sm"
@@ -707,6 +735,28 @@ export default function LibraryPage() {
               </form>
             </CardContent>
           </Card>
+        </div>
+      )}
+      {previewResource && (
+        <div className="fixed inset-0 z-50 bg-background/85 backdrop-blur-xs flex items-center justify-center p-2 sm:p-4">
+          <div className="w-full max-w-5xl h-[88vh] rounded-2xl border border-border bg-surface shadow-2xl flex flex-col overflow-hidden">
+            <div className="flex items-center justify-between gap-3 px-4 py-3 border-b border-border">
+              <h3 className="text-sm font-semibold truncate">{previewResource.title}</h3>
+              <button
+                type="button"
+                onClick={() => setPreviewResource(null)}
+                aria-label="Close PDF preview"
+                className="p-1.5 rounded-lg text-foreground-secondary hover:bg-surface-muted hover:text-foreground cursor-pointer"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <iframe
+              src={previewResource.url}
+              title={previewResource.title}
+              className="w-full flex-1 bg-white"
+            />
+          </div>
         </div>
       )}
     </div>

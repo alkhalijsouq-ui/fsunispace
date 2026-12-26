@@ -319,7 +319,7 @@ export default function CommunityPage() {
       {/* Feed */}
       <main className="min-w-0 space-y-4">
         <header>
-          <h1 className="text-3xl font-bold tracking-tight">Academic community</h1>
+          <h1 className="text-2xl sm:text-3xl font-bold tracking-tight">Academic community</h1>
           <p className="mt-1 text-sm text-foreground-secondary">Ask questions, share notes and study together at FS Meknès.</p>
         </header>
 
@@ -406,7 +406,7 @@ export default function CommunityPage() {
             const poll = Array.isArray(post.polls) ? post.polls[0] : post.polls;
             const author = post.profiles?.full_name ?? "Student";
             return (
-              <article key={post.id} className={`${PANEL} space-y-3 p-5 transition-colors hover:border-[#007FA4]/50`}>
+              <article key={post.id} className={`${PANEL} space-y-3 p-3.5 sm:p-5 transition-colors hover:border-[#007FA4]/50`}>
                 <div className="flex items-center gap-3">
                   <Avatar name={author} />
                   <div className="min-w-0 flex-1">
@@ -430,7 +430,7 @@ export default function CommunityPage() {
                   <a href={post.link_url} target="_blank" rel="noopener noreferrer" className="block truncate rounded-xl bg-background px-3 py-2 text-sm text-[#007FA4] underline">{post.link_url}</a>
                 )}
                 {poll && <PollCard poll={poll} onVoted={loadPosts} />}
-                <footer className="flex items-center justify-between border-t border-border pt-3 text-sm text-foreground-secondary">
+                <footer className="flex flex-wrap items-center justify-between gap-2 border-t border-border pt-3 text-sm text-foreground-secondary">
                   <div className="flex items-center gap-3 sm:gap-4">
                     <span className="flex items-center gap-1 rounded-full bg-background px-2 py-1 border border-border/60">
                       <button

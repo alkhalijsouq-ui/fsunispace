@@ -2,6 +2,8 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { RATE_LIMITS } from "@/lib/security/config";
 
 const VoteSchema = z.object({
   pollId: z.string().uuid(),
@@ -18,6 +20,12 @@ export async function POST(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const rateLimited = await enforceRateLimit(supabase, {
+      key: `vote:${user.id}:${getClientIp(request)}`,
+      ...RATE_LIMITS.REACT_VOTE,
+    });
+    if (rateLimited) return rateLimited;
 
     const body = await request.json();
     const parsed = VoteSchema.safeParse(body);

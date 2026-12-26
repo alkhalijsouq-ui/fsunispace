@@ -37,6 +37,12 @@
   --danger: #E85959;
 }
 
+html,
+body {
+  overflow-x: hidden;
+  max-width: 100vw;
+}
+
 @theme inline {
   --color-background: var(--background);
   --color-surface: var(--surface);

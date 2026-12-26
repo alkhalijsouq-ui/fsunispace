@@ -2,6 +2,9 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { RATE_LIMITS } from "@/lib/security/config";
+import { logSecurityEvent } from "@/lib/security/audit";
 
 const UpdateRoleSchema = z.object({
   userId: z.string().uuid(),
@@ -25,9 +28,21 @@ export async function PATCH(request: Request) {
       .eq("id", user.id)
       .single();
 
-    if (!actor || (actor.role !== "admin" && !actor.is_owner)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!actor || !actor.is_owner) {
+      await logSecurityEvent(supabase, {
+        eventType: "unauthorized_role_change_attempt",
+        severity: "high",
+        actorId: user.id,
+        ipAddress: getClientIp(request),
+      });
+      return NextResponse.json({ error: "Forbidden: Platform owner only" }, { status: 403 });
     }
+
+    const rateLimited = await enforceRateLimit(supabase, {
+      key: `admin_users:${user.id}`,
+      ...RATE_LIMITS.ADMIN_ACTION,
+    });
+    if (rateLimited) return rateLimited;
 
     const body = await request.json();
     const parsed = UpdateRoleSchema.safeParse(body);
@@ -53,6 +68,15 @@ export async function PATCH(request: Request) {
       target_type: "profile",
       target_id: userId,
       metadata: { role },
+    });
+
+    await logSecurityEvent(admin, {
+      eventType: "admin_user_deleted",
+      severity: "high",
+      actorId: user.id,
+      ipAddress: getClientIp(request),
+      targetType: "profile",
+      targetId: userId,
     });
 
     return NextResponse.json({ ok: true });
@@ -81,9 +105,21 @@ export async function DELETE(request: Request) {
       .eq("id", user.id)
       .single();
 
-    if (!actor || (actor.role !== "admin" && !actor.is_owner)) {
-      return NextResponse.json({ error: "Forbidden" }, { status: 403 });
+    if (!actor || !actor.is_owner) {
+      await logSecurityEvent(supabase, {
+        eventType: "unauthorized_role_change_attempt",
+        severity: "high",
+        actorId: user.id,
+        ipAddress: getClientIp(request),
+      });
+      return NextResponse.json({ error: "Forbidden: Platform owner only" }, { status: 403 });
     }
+
+    const rateLimited = await enforceRateLimit(supabase, {
+      key: `admin_users:${user.id}`,
+      ...RATE_LIMITS.ADMIN_ACTION,
+    });
+    if (rateLimited) return rateLimited;
 
     const { searchParams } = new URL(request.url);
     const userId = searchParams.get("userId");
@@ -103,6 +139,15 @@ export async function DELETE(request: Request) {
       action: "delete_user",
       target_type: "profile",
       target_id: userId,
+    });
+
+    await logSecurityEvent(admin, {
+      eventType: "admin_user_deleted",
+      severity: "high",
+      actorId: user.id,
+      ipAddress: getClientIp(request),
+      targetType: "profile",
+      targetId: userId,
     });
 
     return NextResponse.json({ ok: true });

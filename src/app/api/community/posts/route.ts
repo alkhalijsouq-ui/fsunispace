@@ -3,6 +3,8 @@ import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { evaluateAcademicContent } from "@/lib/moderation/academic-moderator";
+import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { RATE_LIMITS } from "@/lib/security/config";
 
 const CreatePostSchema = z.object({
   title: z.string().min(3).max(200),
@@ -43,6 +45,12 @@ export async function POST(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const rateLimited = await enforceRateLimit(supabase, {
+      key: `post:${user.id}:${getClientIp(request)}`,
+      ...RATE_LIMITS.POST_CREATE,
+    });
+    if (rateLimited) return rateLimited;
 
     const { data: profile } = await supabase
       .from("profiles")

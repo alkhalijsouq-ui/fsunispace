@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createClient } from "@/lib/supabase/server";
+import { createNotification } from "@/lib/notifications/create-notification";
+import { enforceRateLimit, getClientIp } from "@/lib/security/rate-limit";
+import { RATE_LIMITS } from "@/lib/security/config";
 import { createAdminClient } from "@/lib/supabase/admin";
 
 const ReactSchema = z.object({
@@ -19,6 +22,12 @@ export async function POST(request: Request) {
     if (!user) {
       return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
     }
+
+    const rateLimited = await enforceRateLimit(supabase, {
+      key: `react:${user.id}:${getClientIp(request)}`,
+      ...RATE_LIMITS.REACT_VOTE,
+    });
+    if (rateLimited) return rateLimited;
 
     const body = await request.json();
     const parsed = ReactSchema.safeParse(body);
@@ -82,6 +91,24 @@ export async function POST(request: Request) {
 
       if (postUpdErr) {
         return NextResponse.json({ error: postUpdErr.message }, { status: 500 });
+      }
+
+      const addedLike = value === 1 && (!existing || existing.value !== 1);
+      if (addedLike) {
+        const { data: postRow } = await db
+          .from("posts")
+          .select("author_id, title")
+          .eq("id", targetId)
+          .maybeSingle();
+        if (postRow && postRow.author_id !== user.id) {
+          await createNotification(db, {
+            userId: postRow.author_id,
+            type: "like",
+            title: "New like on your post",
+            message: `Someone liked "${postRow.title}"`,
+            link: `/community/${targetId}`,
+          });
+        }
       }
 
       return NextResponse.json({ upvotes: up ?? 0, downvotes: down ?? 0 });

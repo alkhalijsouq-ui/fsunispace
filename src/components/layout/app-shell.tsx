@@ -129,7 +129,7 @@ export function AppShell({ children, user, unreadNotifications = 0 }: AppShellPr
   return (
     <div className="min-h-screen flex flex-col bg-background text-foreground">
       {/* Top Breadcrumb-Style Header */}
-      <header className="sticky top-0 z-30 h-14 bg-background/95 backdrop-blur-xs px-4 flex items-center justify-between gap-4 border-b border-border/60">
+      <header className="sticky top-0 z-30 h-14 bg-background/95 backdrop-blur-xs px-2.5 sm:px-4 flex items-center justify-between gap-2 sm:gap-4 border-b border-border/60">
         <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
           <button
             type="button"
@@ -334,8 +334,8 @@ export function AppShell({ children, user, unreadNotifications = 0 }: AppShellPr
         </aside>
 
         {/* Framed Main Content Card */}
-        <main className="flex-1 min-w-0 p-2 md:p-3 md:pl-0">
-          <div className="min-h-full rounded-2xl border border-border bg-surface p-4 md:p-6 shadow-xs">
+        <main className="flex-1 min-w-0 p-1.5 sm:p-2 md:p-3 md:pl-0">
+          <div className="min-h-full rounded-2xl border border-border bg-surface p-3 sm:p-4 md:p-6 shadow-xs">
             {showOnboardingBanner && (
               <div className="mb-4 rounded-xl border border-primary/30 bg-primary/10 px-4 py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start sm:items-center gap-2.5 text-sm">
@@ -556,7 +556,7 @@ export function AppShell({ children, user, unreadNotifications = 0 }: AppShellPr
       {/* Mobile Bottom Navigation */}
       <WeeklyFeedbackPrompt userId={user?.id} />
       <OnboardingTour userId={user?.id} />
-      <nav className="md:hidden fixed bottom-0 inset-x-0 h-16 border-t border-border bg-surface/95 backdrop-blur-md z-30 flex items-center justify-around px-1">
+      <nav className="md:hidden fixed bottom-0 inset-x-0 h-16 border-t border-border bg-surface/95 backdrop-blur-md z-30 grid grid-cols-5 items-center px-1">
         {NAV_ITEMS.map((item) => {
           const Icon = item.icon;
           const active = pathname === item.href || pathname.startsWith(`${item.href}/`);
@@ -565,12 +565,12 @@ export function AppShell({ children, user, unreadNotifications = 0 }: AppShellPr
               key={item.href}
               href={item.href}
               className={cn(
-                "flex flex-col items-center justify-center gap-1 px-2 py-1 rounded-lg text-[11px] font-medium transition-colors",
+                "flex flex-col items-center justify-center gap-1 px-1 py-1 rounded-lg text-[10px] font-medium transition-colors min-w-0",
                 active ? "text-primary" : "text-foreground-secondary"
               )}
             >
-              <Icon className="h-5 w-5" />
-              <span className="truncate max-w-[64px]">
+              <Icon className="h-5 w-5 shrink-0" />
+              <span className="truncate w-full text-center">
                 {item.label === "Academic Library" ? "Library" : item.label}
               </span>
             </Link>
