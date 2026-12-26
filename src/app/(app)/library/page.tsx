@@ -109,8 +109,33 @@ export default function LibraryPage() {
       query = query.textSearch("search_vector", search.trim(), { type: "websearch" });
     }
 
-    const { data } = await query;
-    setResources((data as unknown as ResourceItem[]) ?? []);
+    const { data, error: queryError } = await query;
+    if (queryError && queryError.message.includes("external_url")) {
+      let fallbackQuery = supabase
+        .from("resources")
+        .select(
+          "id, title, description, file_path, file_type, file_size, module_id, uploader_id, professor_name, document_academic_year, verification_status, download_count, created_at, resource_categories(name), modules(code, name), profiles!resources_uploader_id_fkey(full_name)"
+        )
+        .neq("verification_status", "removed")
+        .order("created_at", { ascending: false })
+        .limit(30);
+
+      if (selectedFiliere) fallbackQuery = fallbackQuery.eq("filiere_id", selectedFiliere);
+      if (selectedCategory) fallbackQuery = fallbackQuery.eq("category_id", selectedCategory);
+      if (selectedAssignedModuleId) fallbackQuery = fallbackQuery.eq("module_id", selectedAssignedModuleId);
+      if (search.trim()) {
+        fallbackQuery = fallbackQuery.textSearch("search_vector", search.trim(), { type: "websearch" });
+      }
+      const { data: fallbackData } = await fallbackQuery;
+      setResources(
+        ((fallbackData as unknown as ResourceItem[]) ?? []).map((r) => ({
+          ...r,
+          external_url: null,
+        }))
+      );
+    } else {
+      setResources((data as unknown as ResourceItem[]) ?? []);
+    }
     setLoading(false);
   }, [selectedFiliere, selectedCategory, selectedAssignedModuleId, search]);
 
@@ -198,11 +223,10 @@ export default function LibraryPage() {
         if (storageError) throw storageError;
       }
 
-      const { error: insertError } = await supabase.from("resources").insert({
+      const insertPayload: Record<string, unknown> = {
         title: uploadTitle,
         description: uploadDesc || null,
         file_path: filePath,
-        external_url: uploadLinkUrl.trim() || null,
         file_type: fileType,
         file_size: fileSize,
         file_hash: hash,
@@ -212,7 +236,23 @@ export default function LibraryPage() {
         professor_name: uploadProf || null,
         uploader_id: user.id,
         verification_status: "community",
-      });
+      };
+      if (uploadLinkUrl.trim()) {
+        insertPayload.external_url = uploadLinkUrl.trim();
+      }
+
+      let { error: insertError } = await supabase.from("resources").insert(insertPayload);
+
+      if (insertError && insertError.message.includes("external_url")) {
+        delete insertPayload.external_url;
+        if (uploadLinkUrl.trim()) {
+          insertPayload.description = uploadDesc
+            ? `${uploadDesc}\n\nLink: ${uploadLinkUrl.trim()}`
+            : `Link: ${uploadLinkUrl.trim()}`;
+        }
+        const retry = await supabase.from("resources").insert(insertPayload);
+        insertError = retry.error;
+      }
 
       if (insertError) throw insertError;
 

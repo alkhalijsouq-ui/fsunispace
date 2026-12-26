@@ -44,6 +44,10 @@ export default function CommunityPage() {
   const [loading, setLoading] = useState(true);
   const [userName, setUserName] = useState("Student");
   const [copied, setCopied] = useState("");
+  const [userReactions, setUserReactions] = useState<Record<string, 1 | -1>>({});
+  const [savedPostIds, setSavedPostIds] = useState<string[]>([]);
+  const [reportedPostIds, setReportedPostIds] = useState<string[]>([]);
+  const [actionToast, setActionToast] = useState<string | null>(null);
 
   const [showComposer, setShowComposer] = useState(false);
   const [title, setTitle] = useState("");
@@ -57,6 +61,12 @@ export default function CommunityPage() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
+    try {
+      const saved = JSON.parse(localStorage.getItem("fs_espace_saved_posts") ?? "[]");
+      if (Array.isArray(saved)) setSavedPostIds(saved);
+    } catch {
+      // Ignore storage errors
+    }
     const supabase = createClient();
     supabase.from("post_categories").select("id, name").eq("is_active", true).order("name")
       .then(({ data }) => data && setCategories(data));
@@ -146,6 +156,107 @@ export default function CommunityPage() {
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const showToast = (msg: string) => {
+    setActionToast(msg);
+    setTimeout(() => setActionToast(null), 2500);
+  };
+
+  const handleReact = async (postId: string, value: 1 | -1) => {
+    const prevReaction = userReactions[postId];
+    const upDelta = value === 1 ? (prevReaction === 1 ? -1 : 1) : prevReaction === 1 ? -1 : 0;
+    const downDelta = value === -1 ? (prevReaction === -1 ? -1 : 1) : prevReaction === -1 ? -1 : 0;
+
+    setUserReactions((prev) => {
+      const next = { ...prev };
+      if (prevReaction === value) delete next[postId];
+      else next[postId] = value;
+      return next;
+    });
+
+    setPosts((prev) =>
+      prev.map((p) =>
+        p.id === postId
+          ? {
+              ...p,
+              upvotes_count: Math.max(0, p.upvotes_count + upDelta),
+              downvotes_count: Math.max(0, p.downvotes_count + downDelta),
+            }
+          : p
+      )
+    );
+
+    try {
+      const res = await fetch("/api/community/react", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ targetType: "post", targetId: postId, value }),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (typeof data.upvotes === "number" && typeof data.downvotes === "number") {
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId
+                ? { ...p, upvotes_count: data.upvotes, downvotes_count: data.downvotes }
+                : p
+            )
+          );
+        }
+      } else {
+        const errData = await res.json().catch(() => ({}));
+        showToast(errData.error ?? "Couldn't update reaction.");
+      }
+    } catch {
+      showToast("Couldn't update reaction.");
+    }
+  };
+
+  const toggleSave = (postId: string) => {
+    setSavedPostIds((prev) => {
+      const exists = prev.includes(postId);
+      const next = exists ? prev.filter((id) => id !== postId) : [...prev, postId];
+      try {
+        localStorage.setItem("fs_espace_saved_posts", JSON.stringify(next));
+      } catch {
+        // Ignore storage errors
+      }
+      showToast(exists ? "Removed from saved posts" : "Post saved");
+      return next;
+    });
+  };
+
+  const handleReport = async (postId: string) => {
+    if (reportedPostIds.includes(postId)) {
+      showToast("You already reported this post.");
+      return;
+    }
+    const supabase = createClient();
+    const { data: { user } } = await supabase.auth.getUser();
+    if (!user) {
+      showToast("Please sign in to report posts.");
+      return;
+    }
+    const { error: reportError } = await supabase.from("moderation_reports").insert({
+      reporter_id: user.id,
+      target_type: "post",
+      target_id: postId,
+      category: "other",
+      details: "Reported from community feed",
+      status: "pending",
+    });
+    if (reportError) {
+      if (reportError.code === "23505") {
+        setReportedPostIds((prev) => [...prev, postId]);
+        showToast("You already reported this post.");
+        return;
+      }
+      showToast(reportError.message || "Could not submit report.");
+      return;
+    }
+    setReportedPostIds((prev) => [...prev, postId]);
+    showToast("Post reported to moderators.");
   };
 
   const share = async (id: string) => {
@@ -320,19 +431,57 @@ export default function CommunityPage() {
                 )}
                 {poll && <PollCard poll={poll} onVoted={loadPosts} />}
                 <footer className="flex items-center justify-between border-t border-border pt-3 text-sm text-foreground-secondary">
-                  <div className="flex items-center gap-4">
-                    <span className="flex items-center gap-2 rounded-full bg-background px-3 py-1">
-                      <ArrowBigUp className="h-4 w-4 text-[#007FA4]" />{post.upvotes_count}
-                      <ArrowBigDown className="h-4 w-4" />{post.downvotes_count}
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <span className="flex items-center gap-1 rounded-full bg-background px-2 py-1 border border-border/60">
+                      <button
+                        type="button"
+                        onClick={() => handleReact(post.id, 1)}
+                        aria-label="Like post"
+                        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors cursor-pointer ${
+                          userReactions[post.id] === 1
+                            ? "text-[#007FA4] font-semibold bg-[#007FA4]/10"
+                            : "hover:text-[#007FA4]"
+                        }`}
+                      >
+                        <ArrowBigUp className="h-4 w-4" />
+                        {post.upvotes_count}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleReact(post.id, -1)}
+                        aria-label="Dislike post"
+                        className={`inline-flex items-center gap-1 rounded-full px-1.5 py-0.5 transition-colors cursor-pointer ${
+                          userReactions[post.id] === -1
+                            ? "text-danger font-semibold bg-danger/10"
+                            : "hover:text-danger"
+                        }`}
+                      >
+                        <ArrowBigDown className="h-4 w-4" />
+                        {post.downvotes_count}
+                      </button>
                     </span>
                     <Link href={`/community/${post.id}`} className="flex items-center gap-1.5 hover:text-[#007FA4]">
                       <MessageSquare className="h-4 w-4" />{post.comments_count}<span className="hidden sm:inline">replies</span>
                     </Link>
                   </div>
                   <div className="flex">
-                    <button onClick={() => share(post.id)} aria-label="Copy post link" className={ICON_BTN}>{copied === post.id ? <Check className="h-4 w-4" /> : <Share2 className="h-4 w-4" />}</button>
-                    <button aria-label="Bookmark post" className={ICON_BTN}><Bookmark className="h-4 w-4" /></button>
-                    <button aria-label="Report post" className={ICON_BTN}><Flag className="h-4 w-4" /></button>
+                    <button type="button" onClick={() => share(post.id)} aria-label="Copy post link" className={ICON_BTN}>{copied === post.id ? <Check className="h-4 w-4 text-[#007FA4]" /> : <Share2 className="h-4 w-4" />}</button>
+                    <button
+                      type="button"
+                      onClick={() => toggleSave(post.id)}
+                      aria-label="Bookmark post"
+                      className={`${ICON_BTN} ${savedPostIds.includes(post.id) ? "text-[#007FA4]" : ""}`}
+                    >
+                      <Bookmark className={`h-4 w-4 ${savedPostIds.includes(post.id) ? "fill-current" : ""}`} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleReport(post.id)}
+                      aria-label="Report post"
+                      className={`${ICON_BTN} ${reportedPostIds.includes(post.id) ? "text-danger" : ""}`}
+                    >
+                      <Flag className="h-4 w-4" />
+                    </button>
                   </div>
                 </footer>
               </article>
@@ -350,6 +499,11 @@ export default function CommunityPage() {
           <p className="mt-2 text-sm">Name the module and chapter, show what you tried, and say where you got stuck.</p>
         </section>
       </aside>
+      {actionToast && (
+        <div className="fixed bottom-20 md:bottom-6 right-4 z-50 rounded-xl border border-border bg-surface px-4 py-2.5 text-xs font-medium shadow-lg">
+          {actionToast}
+        </div>
+      )}
     </div>
   );
 }

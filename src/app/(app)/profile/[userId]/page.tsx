@@ -38,28 +38,28 @@ export default async function ProfilePage({
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto">
+    <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto">
       <Card>
-        <CardContent className="p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
-          <div className="h-16 w-16 rounded-full bg-primary/15 text-primary flex items-center justify-center text-2xl font-bold shrink-0">
+        <CardContent className="p-4 sm:p-6 flex flex-col sm:flex-row items-start sm:items-center gap-4">
+          <div className="h-14 w-14 sm:h-16 sm:w-16 rounded-full bg-primary/15 text-primary flex items-center justify-center text-xl sm:text-2xl font-bold shrink-0">
             {profile.full_name.charAt(0).toUpperCase()}
           </div>
-          <div className="flex-1 min-w-0">
+          <div className="flex-1 min-w-0 w-full">
             <div className="flex items-center gap-2 flex-wrap">
-              <h1 className="text-xl font-bold">{profile.full_name}</h1>
+              <h1 className="text-lg sm:text-xl font-bold truncate">{profile.full_name}</h1>
               <Badge variant={profile.role === "admin" ? "secondary" : "default"} className="capitalize">
                 {profile.role}
               </Badge>
               {profile.is_suspended && <Badge variant="danger">Suspended</Badge>}
             </div>
-            <p className="text-sm text-foreground-secondary mt-1">{profile.email}</p>
+            <p className="text-sm text-foreground-secondary mt-1 break-all">{profile.email}</p>
             <p className="text-xs text-foreground-secondary mt-1">
               Member since {new Date(profile.created_at).toLocaleDateString()}
             </p>
           </div>
           {isOwnProfile && profile.role === "admin" && (
-            <Link href="/admin">
-              <Button variant="secondary" size="sm" className="gap-1.5 shrink-0">
+            <Link href="/admin" className="w-full sm:w-auto">
+              <Button variant="secondary" size="sm" className="gap-1.5 w-full sm:w-auto justify-center shrink-0">
                 <ShieldCheck className="h-4 w-4" />
                 Admin Dashboard
               </Button>

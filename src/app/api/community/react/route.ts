@@ -27,9 +27,9 @@ export async function POST(request: Request) {
     }
 
     const { targetType, targetId, value } = parsed.data;
-    const admin = createAdminClient();
+    const db = supabase;
 
-    const { data: existing } = await admin
+    const { data: existing, error: existingErr } = await db
       .from("reactions")
       .select("id, value")
       .eq("user_id", user.id)
@@ -37,30 +37,37 @@ export async function POST(request: Request) {
       .eq("target_id", targetId)
       .maybeSingle();
 
+    if (existingErr) {
+      return NextResponse.json({ error: existingErr.message }, { status: 500 });
+    }
+
     if (existing) {
       if (existing.value === value) {
-        await admin.from("reactions").delete().eq("id", existing.id);
+        const { error: delErr } = await db.from("reactions").delete().eq("id", existing.id);
+        if (delErr) return NextResponse.json({ error: delErr.message }, { status: 500 });
       } else {
-        await admin.from("reactions").update({ value }).eq("id", existing.id);
+        const { error: updErr } = await db.from("reactions").update({ value }).eq("id", existing.id);
+        if (updErr) return NextResponse.json({ error: updErr.message }, { status: 500 });
       }
     } else {
-      await admin.from("reactions").insert({
+      const { error: insErr } = await db.from("reactions").insert({
         user_id: user.id,
         target_type: targetType,
         target_id: targetId,
         value,
       });
+      if (insErr) return NextResponse.json({ error: insErr.message }, { status: 500 });
     }
 
     if (targetType === "post") {
       const [{ count: up }, { count: down }] = await Promise.all([
-        admin
+        db
           .from("reactions")
           .select("*", { count: "exact", head: true })
           .eq("target_type", "post")
           .eq("target_id", targetId)
           .eq("value", 1),
-        admin
+        db
           .from("reactions")
           .select("*", { count: "exact", head: true })
           .eq("target_type", "post")
@@ -68,10 +75,14 @@ export async function POST(request: Request) {
           .eq("value", -1),
       ]);
 
-      await admin
+      const { error: postUpdErr } = await db
         .from("posts")
         .update({ upvotes_count: up ?? 0, downvotes_count: down ?? 0 })
         .eq("id", targetId);
+
+      if (postUpdErr) {
+        return NextResponse.json({ error: postUpdErr.message }, { status: 500 });
+      }
 
       return NextResponse.json({ upvotes: up ?? 0, downvotes: down ?? 0 });
     }
